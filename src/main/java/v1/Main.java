@@ -16,6 +16,10 @@ public class Main {
 	// platform default until the model file has been read.
 	static String charset = Charset.defaultCharset().name();
 
+	// True when the model file starts with a byte order mark (BOM), in which
+	// case the output starts with one too.
+	static boolean bom = false;
+
 	static final int MAX_LEVEL = 63;
 
 	static final int MAX_ITERATIONS = 100000;

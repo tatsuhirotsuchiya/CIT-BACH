@@ -23,6 +23,8 @@ public class Error {
 			} else
 				writer = new BufferedWriter(new OutputStreamWriter(
 						new FileOutputStream(filename), Main.charset));
+			if (Main.bom)
+				writer.write('\uFEFF');
 			writer.write("#ERROR," + str + "\n");
 			writer.close();
 		} catch (IOException e) {
