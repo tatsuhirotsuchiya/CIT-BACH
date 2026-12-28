@@ -1,9 +1,11 @@
 package v1;
 
 import java.io.BufferedReader;
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.StringReader;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -321,11 +323,17 @@ public class Inputer {
 		try {
 			byte[] bytes = Files.readAllBytes(Paths.get(filename));
 			String charset = detectCharset(bytes);
+			String text = new String(bytes, charset);
+			// The BOM is not part of the first token
+			boolean bom = text.startsWith("\uFEFF");
+			if (bom) {
+				text = text.substring(1);
+			}
 			if (recordCharset) {
 				Main.charset = charset;
+				Main.bom = bom;
 			}
-			return new BufferedReader(new InputStreamReader(
-					new ByteArrayInputStream(bytes), charset));
+			return new BufferedReader(new StringReader(text));
 		} catch (NoSuchFileException e) {
 			Error.printError(Main.language == Main.Language.JP ? "ファイル"
 					+ filename + "が見つかりません．" : "Cannot find file " + filename);
@@ -336,17 +344,61 @@ public class Inputer {
 		return null;
 	}
 
-	// Detect the character encoding of the given bytes using ICU4J. Falls
-	// back to the platform default encoding when detection is not possible
-	// (e.g. for an empty file).
+	// Detect the character encoding of the given bytes. A BOM or valid UTF-8
+	// (including plain ASCII) decides it; otherwise ICU4J is used. ICU4J is
+	// unreliable for short files, so when it is not confident the Japanese
+	// encodings are tried first.
 	private static String detectCharset(byte[] bytes) {
+		if (startsWith(bytes, 0xEF, 0xBB, 0xBF))
+			return "UTF-8";
+		if (startsWith(bytes, 0xFF, 0xFE))
+			return "UTF-16LE";
+		if (startsWith(bytes, 0xFE, 0xFF))
+			return "UTF-16BE";
+
 		CharsetDetector detector = new CharsetDetector();
 		detector.setText(bytes);
 		CharsetMatch match = detector.detect();
-		if (match != null) {
-			return match.getName();
+		String name = null;
+		int confidence = 0;
+		if (match != null && Charset.isSupported(match.getName())) {
+			// windows-31j is the variant of Shift_JIS used on Windows
+			name = match.getName().equals("Shift_JIS") ? "windows-31j" : match.getName();
+			confidence = match.getConfidence();
 		}
-		return Charset.defaultCharset().name();
+
+		// ISO-2022-JP consists of ASCII bytes only, so it is checked first
+		if ("ISO-2022-JP".equals(name))
+			return name;
+		if (canDecode(bytes, "UTF-8"))
+			return "UTF-8";
+		if (name != null && confidence >= 50 && canDecode(bytes, name))
+			return name;
+		for (String candidate : new String[] { "EUC-JP", "windows-31j" }) {
+			if (canDecode(bytes, candidate))
+				return candidate;
+		}
+		return name != null ? name : Charset.defaultCharset().name();
+	}
+
+	private static boolean startsWith(byte[] bytes, int... prefix) {
+		if (bytes.length < prefix.length)
+			return false;
+		for (int i = 0; i < prefix.length; i++) {
+			if (bytes[i] != (byte) prefix[i])
+				return false;
+		}
+		return true;
+	}
+
+	private static boolean canDecode(byte[] bytes, String charset) {
+		try {
+			// A new decoder reports invalid input instead of replacing it
+			Charset.forName(charset).newDecoder().decode(ByteBuffer.wrap(bytes));
+			return true;
+		} catch (CharacterCodingException e) {
+			return false;
+		}
 	}
 
 	private static List<String> makeTokenList(BufferedReader reader) {

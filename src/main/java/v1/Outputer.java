@@ -43,6 +43,11 @@ public class Outputer {
 		return writer;
 	}
 
+	private void writeBom() throws IOException {
+		if (Main.bom)
+			writer.write('\uFEFF');
+	}
+
 	void outputResult(List<Testcase> testSet, InputFileData inputfiledata,
 			int randomSeed, String modelFile, String seedFile,
 			String outputFile, int strength, int numOfIterations) {
@@ -54,6 +59,7 @@ public class Outputer {
 					+ (strength < 0 ? "all" : strength) + "," + "random" + ","
 					+ randomSeed + "," + "repeat" + "," + numOfIterations
 					+ "\n";
+			writeBom();
 			this.writer.write(firstline);
 
 			for (int i = 0; i < inputfiledata.parameterList.size(); i++) {
@@ -83,6 +89,7 @@ public class Outputer {
 					+ "," + "o" + "," + (outputFile == null ? "" : outputFile)
 					+ "," + "c" + "," + "all" + "," + "random" + "," + 0 + ","
 					+ "repeat" + "," + 1 + "\n";
+			writeBom();
 			this.writer.write(firstline);
 
 			for (int i = 0; i < inputfiledata.parameterList.size(); i++) {
